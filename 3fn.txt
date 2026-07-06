@@ -1,0 +1,85 @@
+Vamos a explicar las tres formas normales usando ejemplos concretos de los proyectos que ya hicimos (el hospital y la base académica), para que se sienta aplicado y no abstracto.
+
+## La idea general
+
+La normalización es un proceso de **ir dividiendo tablas** para eliminar redundancia (datos repetidos) e inconsistencias. Cada forma normal es un nivel más estricto que el anterior — para estar en 3FN, primero tienes que cumplir 2FN, y para 2FN primero 1FN.
+
+## 1FN (Primera Forma Normal): atomicidad
+
+**Regla:** cada campo debe contener **un solo valor indivisible** (atómico). No se permiten listas, arreglos ni valores múltiples dentro de una celda.
+
+**Ejemplo de violación** — imagina esta tabla mal diseñada:
+
+| id_estudiante | nombre | telefonos |
+|---|---|---|
+| 1 | Laura Gómez | 3001234567, 3007654321 |
+
+El campo `telefonos` guarda dos números en una sola celda. Esto viola 1FN porque:
+- No puedes buscar fácilmente "¿quién tiene el teléfono 3007654321?"
+- No puedes tener una cantidad variable de teléfonos sin desperdiciar columnas o truncar datos
+
+**Cómo se corrige:** separar en otra tabla.
+
+| id_estudiante | nombre |
+|---|---|
+| 1 | Laura Gómez |
+
+| id_telefono | id_estudiante | telefono |
+|---|---|---|
+| 1 | 1 | 3001234567 |
+| 2 | 1 | 3007654321 |
+
+En nuestro diseño de `estudiantes`, cada campo (`nombre_completo`, `correo_electronico`, `fecha_nacimiento`, etc.) ya es atómico desde el inicio — por eso no tuvimos que corregir nada ahí.
+
+## 2FN (Segunda Forma Normal): dependencia total de la clave
+
+**Regla:** además de cumplir 1FN, **todo atributo no-clave debe depender de la clave primaria completa**, no de una parte de ella. Esto solo es relevante cuando la clave primaria es **compuesta** (formada por dos o más columnas).
+
+**Ejemplo de violación** — imagina que en vez de tener `id_inscripcion` como PK autoincremental, hubiéramos usado una clave compuesta `(id_estudiante, id_curso)`, y la tabla se viera así:
+
+| id_estudiante | id_curso | calificacion_final | nombre_curso |
+|---|---|---|---|
+| 1 | 5 | 4.5 | Bases de Datos I |
+| 2 | 5 | 3.8 | Bases de Datos I |
+
+Aquí `nombre_curso` depende **solo de `id_curso`**, no de la combinación completa `(id_estudiante, id_curso)`. Eso es una violación de 2FN: el nombre del curso se repite en cada fila, y si cambias el nombre del curso tienes que actualizarlo en N filas (riesgo de inconsistencia).
+
+**Cómo se corrige:** sacar `nombre_curso` a su propia tabla `cursos`, dejando en `inscripciones` solo lo que sí depende de la pareja completa (`calificacion_final`, que sí es específica de "este estudiante en este curso").
+
+En nuestro diseño real esto ya está resuelto: usamos `id_inscripcion SERIAL` como PK simple, y `calificacion_final` depende de él completamente. El campo `uq_estudiante_curso UNIQUE(id_estudiante, id_curso)` garantiza la regla de negocio sin necesitar una PK compuesta.
+
+## 3FN (Tercera Forma Normal): sin dependencias transitivas
+
+**Regla:** además de 2FN, ningún atributo no-clave puede depender de **otro atributo no-clave**. Solo pueden depender directamente de la clave primaria.
+
+**Ejemplo de violación** — imagina la tabla `cursos` diseñada así:
+
+| id_curso | nombre | id_docente | nombre_docente | departamento_docente |
+|---|---|---|---|---|
+| 1 | Bases de Datos I | 5 | Carlos Mejía | Ingeniería |
+| 2 | POO | 5 | Carlos Mejía | Ingeniería |
+
+Aquí `nombre_docente` y `departamento_docente` no dependen directamente de `id_curso` — dependen de `id_docente`, que a su vez depende de `id_curso`. Es una **dependencia transitiva**: `id_curso → id_docente → nombre_docente`. El problema es el mismo de siempre: si Carlos Mejía cambia de departamento, tienes que actualizar esa fila en cada curso que dicta, y si se te olvida uno, quedan datos contradictorios.
+
+**Cómo se corrige:** sacar los datos del docente a su propia tabla, dejando solo la referencia (FK):
+
+| id_curso | nombre | id_docente |
+|---|---|---|
+| 1 | Bases de Datos I | 5 |
+| 2 | POO | 5 |
+
+| id_docente | nombre_docente | departamento_academico |
+|---|---|---|
+| 5 | Carlos Mejía | Ingeniería |
+
+Esto es exactamente lo que hicimos en el diseño real: `cursos` solo guarda `id_docente` (FK), y todo lo demás del docente vive en `docentes`. Lo mismo aplica al hospital: por eso `Medico` no repite el nombre de la especialidad en texto — solo guarda `id_especialidad` (FK), y el nombre real vive en la tabla `Especialidad`.
+
+## Resumen con una frase mnemotécnica clásica
+
+> *"La clave, toda la clave, y nada más que la clave"*
+
+- **1FN** → valores atómicos (sin listas en una celda)
+- **2FN** → *"toda la clave"*: cada atributo depende de la clave primaria **completa**, no de una parte
+- **3FN** → *"nada más que la clave"*: cada atributo depende **únicamente** de la clave primaria, no de otro atributo no-clave
+
+¿Quieres que revisemos juntos, campo por campo, por qué cada tabla de tu proyecto (hospital o académico) cumple 3FN, o prefieres que te muestre un ejemplo con datos reales insertados donde se vería la inconsistencia si no hubiéramos normalizado?
